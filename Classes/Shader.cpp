@@ -1,13 +1,11 @@
 
 #include"Shader.h"
+#include <utility>
 
 Shader::~Shader()
 {
-	glDeleteShader(ID);
-	vertexCode.clear();
-	fragmentCode.clear();
-	vertexName.clear();
-	fragmentName.clear();
+	if (ID != 0)
+		glDeleteProgram(ID);
 }
 
 void Shader::Init()
@@ -54,7 +52,8 @@ void Shader::Init()
 
 void Shader::ReCompile()
 {
-	glDeleteShader(ID);
+	if (ID != 0)
+		glDeleteProgram(ID);
 
 	int success;
 	char infoLog[512];
@@ -94,31 +93,23 @@ void Shader::ReCompile()
 		glGetProgramInfoLog(ID, 512, NULL, infoLog);
 		std::cout << "ERROR::SHADER::PROGRAM::LINKING_FAILED\n" << infoLog << std::endl;
 	}
-	glDetachShader(ID, GL_VERTEX_SHADER);
 	glDeleteShader(vertexID);
-	glDetachShader(ID, GL_FRAGMENT_SHADER);
 	glDeleteShader(fragmentID);
 }
 
-Shader Shader::operator=(const Shader& rhs) noexcept
+Shader& Shader::operator=(Shader&& rhs) noexcept
 {
-	ID = rhs.ID;
-	fragmentCode= std::string(rhs.fragmentCode.c_str());
-	fragmentName = std::string(rhs.fragmentName.c_str());
-	vertexCode = std::string(rhs.vertexCode.c_str());
-	vertexName = std::string(rhs.vertexName.c_str());
-	ReCompile();
-	return *this;
-}
-
-Shader Shader::operator=(Shader&& rhs) noexcept
-{
-	ID = rhs.ID;
-	fragmentCode = rhs.fragmentCode;
-	fragmentName = rhs.fragmentName;
-	vertexCode = rhs.vertexCode;
-	vertexName = rhs.vertexName;
-	ReCompile();
+	if (this != &rhs)
+	{
+		if (ID != 0)
+			glDeleteProgram(ID);
+		ID = rhs.ID;
+		rhs.ID = 0;
+		vertexCode = std::move(rhs.vertexCode);
+		fragmentCode = std::move(rhs.fragmentCode);
+		vertexName = std::move(rhs.vertexName);
+		fragmentName = std::move(rhs.fragmentName);
+	}
 	return *this;
 }
 
@@ -157,28 +148,14 @@ Shader::Shader(const char* vertexPath, const char* fragmentPath) {
 	Init();
 }
 
-Shader::Shader(const Shader& rhs)
-{
-	glDeleteShader(this->ID);
-	this->ID = rhs.ID;
-	this->fragmentCode = std::string(rhs.fragmentCode.c_str());
-	this->fragmentName = std::string(rhs.fragmentName.c_str());
-	this->vertexCode = std::string(rhs.vertexCode.c_str());
-	this->vertexName = std::string(rhs.vertexName.c_str());
-	this->ReCompile();
-	std::cout << "Shader Copy Constructor" << std::endl;
-}
-
 Shader::Shader(Shader&& rhs) noexcept
+	: ID(rhs.ID),
+	  vertexCode(std::move(rhs.vertexCode)),
+	  fragmentCode(std::move(rhs.fragmentCode)),
+	  vertexName(std::move(rhs.vertexName)),
+	  fragmentName(std::move(rhs.fragmentName))
 {
-	glDeleteShader(this->ID);
-	this->ID = rhs.ID;
-	this->fragmentCode = rhs.fragmentCode;
-	this->fragmentName = rhs.fragmentName;
-	this->vertexCode = rhs.vertexCode;
-	this->vertexName = rhs.vertexName;
-	this->ReCompile();
-	std::cout << "Shader Move Constructor" << std::endl;
+	rhs.ID = 0;
 }
 
 

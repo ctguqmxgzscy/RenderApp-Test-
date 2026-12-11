@@ -3,6 +3,8 @@
 #include<string>
 #include<vector>
 #include<unordered_map>
+#include<memory>
+
 #include<glad/glad.h>
 #include<GLFW/glfw3.h>
 #include "Shader.h"
@@ -26,6 +28,7 @@
 #include "../imgui/ImFileDialog.h"
 #include "../imgui/TextEditor.h"
 #include "Utility.h"
+#include "PostProcessPass.h"
 
 float camDistance = 8.f;
 
@@ -41,27 +44,27 @@ private:
     ShaderManager* shaderManager;
     GeometryGenerator* generator;
 
-    PickingTexture* pickingTexture;
+    PickingTexture* m_PickingTexture;
     LeftMouse* leftMouse;
 
-    std::vector<RenderItem*> items;
+    std::vector <std::unique_ptr<RenderItem>> items;
     RenderItem* cur_item = nullptr;
     RenderItem* empty_item;
     Camera* cur_camera;
 
     //Skybox VAO,VBO and TextureID
-    size_t skyboxVAO, skyboxVBO, skyboxTextureID;
+    GLuint skyboxVAO, skyboxVBO, skyboxTextureID;
     //ScreenTexture VAO,VBO
-    size_t  screenVAO, screenVBO;
+    GLuint  screenVAO, screenVBO;
     size_t planeVAO, planeVBO;
     //Effecs Framebuffer and texture
-    size_t screenFbo, screenTexture;
+    GLuint screenFbo, screenTexture;
     //Custom Framebuffer and texture
-    size_t m_fbo, m_texture;
+    GLuint m_fbo, m_texture;
     //MSAA Framebuffer and texture
-    size_t m_fbo_msaa, m_texture_msaa;
+    GLuint m_fbo_msaa, m_texture_msaa;
     //PBR Textures
-    size_t irradianceMap, prefilterMap, brdfLUTTexture, envCubemap, hdrTexture;
+    GLuint irradianceMap, prefilterMap, brdfLUTTexture, envCubemap, hdrTexture;
     //3D Gizmo Manipulation
     ImGuizmo::OPERATION mCurrentGizmoOperation;
     ImGuizmo::MODE mCurrentGizmoMode;
@@ -107,7 +110,9 @@ private:
     void SaveImage(const char* path, int ex_width, int ex_height);
     //OpenGL DrawCallback
     void DrawGridLine(Mesh& mesh);
-    void draw_callback(GLFWwindow* window);
+    void DrawPickingPass(const glm::mat4& view, const glm::mat4& projection);
+    void DrawScenePass(const glm::mat4& view, const glm::mat4& projection);
+    void draw_callback(const PostProcessPass& postProcessPass);
 public:
     GLFWwindow* getWindow() { return this->window; }
     Camera* getCamera() { return this->cur_camera; }
@@ -154,10 +159,11 @@ int RenderApp::Init()
     for (size_t i = 0; i < 6; i++)
         resources->skybox_textures[i] = LoadTexture(resources->skybox_faces[i].c_str());
     //Init picking texture
-    pickingTexture->Init(SCR_WIDTH, SCR_HEIGHT);
+    m_PickingTexture->Init(SCR_WIDTH, SCR_HEIGHT);
     //Init custom framebuffer
     CreateFBO(SCR_WIDTH,SCR_HEIGHT);
     CreateMSAAFBO(SCR_WIDTH, SCR_HEIGHT);
+    return 0;
 }
 
 int RenderApp::Run() {
@@ -265,7 +271,9 @@ int RenderApp::Run() {
     LoadPBREnvMap("Resources/newport_loft.hdr");
 
 #pragma endregion
-   
+
+    const PostProcessPass postProcessPass(screenFbo, screenVAO);
+
     //MainLoop
     while (!glfwWindowShouldClose(window))
     {
@@ -278,12 +286,15 @@ int RenderApp::Run() {
         glClear(GL_COLOR_BUFFER_BIT);
 
         DrawUI(io);
-        draw_callback(window);
+        draw_callback(postProcessPass);
        
         glfwSwapBuffers(window);    
         glfwPollEvents();
+
     }
     // Cleanup
+    cur_item = nullptr;
+    items.clear();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();  
@@ -435,35 +446,13 @@ inline void RenderApp::DrawGridLine(Mesh& mesh)
     glBindVertexArray(0);
 }
 
-inline void RenderApp::draw_callback(GLFWwindow* window)
+inline void RenderApp::DrawPickingPass(const glm::mat4& view, const glm::mat4& projection)
 {
-    glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
-    //向shader传送所有的需要的uniform变量资源
-    glm::mat4 projection = cur_camera->getProjectionMatrix();
-    glm::mat4 view = cur_camera->getViewMatrix();
+   
+}
 
-    //bind to picking texture and store index information
-    pickingTexture->EnableWriting();
-    glEnable(GL_DEPTH_TEST);
-    glClearColor(0.f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT |GL_DEPTH_BUFFER_BIT);
-    for (size_t i = 0; i < items.size(); i++)
-    {
-        //第i个模型未被禁用
-        if (!items[i]->isDisabled())  
-            for (size_t j = 0; j < items[i]->getModel().getMeshes().size(); j++)
-            {
-                Material& material = *(items[i]->getModel().getMeshes()[j].material);
-                material.setShader(&shaderManager->picking_shader);
-                material.m_shader->use();
-                material.m_shader->setMVP(items[i]->transform.getModelMat(),
-                    view, projection);
-                material.m_shader->setUint("ModelIndex", i);
-                material.m_shader->setUint("MeshSize", items[i]->getModel().getMeshes().size());
-                items[i]->getModel().getMeshes()[j].Draw_PickingEffects(j);
-            }     
-    }
-    pickingTexture->DisableWriting();
+inline void RenderApp::DrawScenePass(const glm::mat4& view, const glm::mat4& projection)
+{
     // bind to custom framebuffer and draw scene as we normally would to color texture 
     if (windowFlags->isMSAAOn)
         glBindFramebuffer(GL_FRAMEBUFFER, m_fbo_msaa);
@@ -506,13 +495,13 @@ inline void RenderApp::draw_callback(GLFWwindow* window)
                     glBindTexture(GL_TEXTURE_2D, brdfLUTTexture);
                     material.m_shader->setPBRPointLight(*(lightManager->pbrPointLight));
                 }
-                material.m_shader->setMVP(items[i]->transform.getModelMat(), 
+                material.m_shader->setMVP(items[i]->transform.getModelMat(),
                     view, projection);
                 material.m_shader->setVec3("viewPos", cur_camera->Position);
                 items[i]->getModel().getMeshes()[j].Draw();
             }
     }
- 
+
     //Skybox 
     if (windowFlags->isSkyboxOn)
     {
@@ -546,28 +535,29 @@ inline void RenderApp::draw_callback(GLFWwindow* window)
     }
     if (windowFlags->isMSAAOn)
     {
-        //// 2. now blit multisampled buffer(s) to normal colorbuffer of intermediate FBO. Image is stored in screenTexture
+        // Resolve the MSAA color buffer into m_texture, the color attachment of m_fbo.
         glBindFramebuffer(GL_READ_FRAMEBUFFER, m_fbo_msaa);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_fbo);
         glBlitFramebuffer(0, 0, SCR_WIDTH, SCR_HEIGHT, 0, 0, SCR_WIDTH, SCR_HEIGHT, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    //Post-Processing
-    if (windowFlags->isEffectOn)
-    {
-        glBindFramebuffer(GL_FRAMEBUFFER, screenFbo);
-        glDisable(GL_DEPTH_TEST);
-        glClearColor(0.5f, 0.5f, 0.5f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-        shaderManager->cur_effect_shader->use();
-        glBindVertexArray(screenVAO);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, m_texture);
-        glDrawArrays(GL_TRIANGLES, 0, 6);
-        glBindVertexArray(0);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    }
+}
 
+inline void RenderApp::draw_callback(const PostProcessPass& postProcessPass)
+{
+    glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
+    //向shader传送所有的需要的uniform变量资源
+    glm::mat4 projection = cur_camera->getProjectionMatrix();
+    glm::mat4 view = cur_camera->getViewMatrix();
+
+	DrawPickingPass(view, projection);
+   
+    DrawScenePass(view, projection);
+
+    if (windowFlags->isEffectOn) 
+    {
+        postProcessPass.Execute(m_texture, *shaderManager->cur_effect_shader);
+    }
 }
 
 inline void RenderApp::SaveImage(const char* path, int ex_width = 1920, int ex_height = 1080) 
@@ -598,10 +588,10 @@ RenderApp::RenderApp()
 {
     windowFlags = new WindowFlags();
     resources = new WindowResources();
-    pickingTexture = new PickingTexture();
+    m_PickingTexture = new PickingTexture();
     leftMouse = new LeftMouse();
 
-    if (!RenderApp::Init()) {
+    if (RenderApp::Init() != 0) {
         std::cout << "Init Failure!" << std::endl;
     }
 
@@ -846,11 +836,12 @@ void RenderApp::SetViewport() {
         read_x *= scale_x;
         read_y *= scale_y;
 
-        PickingTexture::PixelInfo Pixel = pickingTexture->ReadPixel(read_x, SCR_HEIGHT - read_y - 1);
+        PickingTexture::PixelInfo Pixel = m_PickingTexture->ReadPixel(read_x, SCR_HEIGHT - read_y - 1);
         if (Pixel.PrimID != 0 && items.size())
-            cur_item = items[Pixel.ObjectID];
+            cur_item = items[Pixel.ObjectID].get();
     }
 
+    ImGui::End();
 }
 
 void RenderApp::DrawObjectWindow() {
@@ -1099,27 +1090,27 @@ void RenderApp::DrawObjectWindow() {
             //Draw Object Icon
             ImGui::Image((void*)resources->object_icon, ImVec2(h, h));
             ImGui::SameLine();
-            if (cur_item && cur_item == items[i])
+            if (cur_item && cur_item == items[i].get())
                 flag = ImGuiTreeNodeFlags_Selected;
             //Draw Object[i]
             bool expanded = ImGui::TreeNodeEx((void*)i, flag, "%s", items[i]->getName().c_str());
             //该结点若展开
             if (expanded && items[i] && items[i]->children.empty())
             {
-                cur_item = items[i];
+                cur_item = items[i].get();
                 ImGui::TreePop();
             }
             //按下鼠标右键后且悬停到对应的结点后
-            if (ImGui::BeginPopupContextItem()) {
-                if (ImGui::MenuItem("Copy")) {
+            if (ImGui::BeginPopupContextItem()) 
+            {
+                if (ImGui::MenuItem("Copy")) 
+                {
                     //copy selected item
-                    items.push_back(new RenderItem(items[i]));
+                    items.push_back(std::make_unique<RenderItem>(items[i].get()));
                 }
                 if (ImGui::MenuItem("Delete"))
                 {
                     cur_item = nullptr;
-                    delete items[i];
-                    items[i] = nullptr;
                     items.erase(items.begin() + i);                  
                 }
 
@@ -1231,8 +1222,6 @@ void RenderApp::DrawMainMenuWindow()
             ImGui::EndMenu();
         }
         ImGui::EndMainMenuBar();
-
-        ImGui::End();
         //Process FileDialog Result
         if (ifd::FileDialog::Instance().IsDone("ModelFileDialog")) {
             if (ifd::FileDialog::Instance().HasResult()) {
@@ -1240,7 +1229,7 @@ void RenderApp::DrawMainMenuWindow()
                 //old pic will be replaced with new pic
                 if (res.size() == 1)
                 {
-                    items.push_back(new RenderItem(res[0].u8string().c_str()));
+                    items.push_back(std::make_unique<RenderItem>(res[0].u8string().c_str()));
                 }
             }
             ifd::FileDialog::Instance().Close();
@@ -1451,8 +1440,8 @@ inline void RenderApp::DrawCameraToolWindow()
         else if (cur_item && windowFlags->shouldLookAtCurItem)
             cur_camera->At = cur_item->transform.getLocalPostion();
         ImGui::InputFloat("Radius", &cur_camera->Distance, 0.1f, 0.01f, "%.2f");
-        ImGui::End();
     }
+    ImGui::End();
 }
 
 inline void RenderApp::DrawLightToolWindow()
@@ -1561,8 +1550,8 @@ inline void RenderApp::DrawLightToolWindow()
             }
 
         }
-        ImGui::End();
     }
+    ImGui::End();
 }
 
 inline void RenderApp::DrawSkyboxToolWindow()
@@ -1698,8 +1687,8 @@ inline void RenderApp::DrawSkyboxToolWindow()
             }
         }
 
-        ImGui::End();
     }
+    ImGui::End();
 }
 
 inline void RenderApp::DrawEffectToolWindow()
@@ -1749,8 +1738,8 @@ inline void RenderApp::DrawEffectToolWindow()
                 ImGui::EndCombo();
             }
         }
-        ImGui::End();
     }
+    ImGui::End();
 }
 
 inline void RenderApp::ShowExportWindow()
@@ -1793,8 +1782,8 @@ inline void RenderApp::ShowExportWindow()
             ImGui::SetItemDefaultFocus();
             ImGui::EndPopup();
         }
-        ImGui::End();
     }
+    ImGui::End();
 }
 
 inline void RenderApp::ShowGeometryCreateWindow()
@@ -1859,7 +1848,7 @@ inline void RenderApp::ShowGeometryCreateWindow()
             ImGui::Dummy(ImVec2(60, 0)); ImGui::SameLine();
             if (ImGui::Button("OK", ImVec2(120, 0))) 
             {
-                items.push_back(new RenderItem());
+                items.push_back(std::make_unique<RenderItem>());
                 RenderItem item;
                 Mesh mesh(t);
                 mesh.GetDataFrom(generator->CreateBox(w, h, d, n));
@@ -1883,8 +1872,9 @@ inline void RenderApp::ShowGeometryCreateWindow()
             ImGui::SliderInt(u8"stackCount", &stack, 10, 30, "%d");
 
             ImGui::Dummy(ImVec2(60, 0)); ImGui::SameLine();
-            if (ImGui::Button("OK", ImVec2(120, 0))) { 
-                items.push_back(new RenderItem());
+            if (ImGui::Button("OK", ImVec2(120, 0))) 
+            { 
+                items.push_back(std::make_unique<RenderItem>());
                 RenderItem item;
                 Mesh mesh(t);
                 mesh.GetDataFrom(generator->CreateSphere(r, slice, stack));
@@ -1896,14 +1886,14 @@ inline void RenderApp::ShowGeometryCreateWindow()
             if (ImGui::Button("Cancel", ImVec2(120, 0))) { ImGui::CloseCurrentPopup(); }
             ImGui::EndPopup();
         }
-        ImGui::End();
     }
+    ImGui::End();
 }
 
 inline void RenderApp::LoadPBREnvMap(const char* path)
 {
 
-    size_t captureFBO, captureRBO;
+    GLuint captureFBO, captureRBO;
     // pbr: setup framebuffer
     // ----------------------
     glGenFramebuffers(1, &captureFBO);

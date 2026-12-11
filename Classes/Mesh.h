@@ -47,7 +47,7 @@ public:
 	Mesh& operator=(const Mesh&);
 
 	Mesh(Mesh&& rhs) noexcept;
-	Mesh operator=(Mesh&& rhs) noexcept;
+	Mesh& operator=(Mesh&& rhs) noexcept;
 	~Mesh();
 	 unsigned int& get_VAO() { return this->VAO; }
 	 unsigned int& get_VBO() { return this->VBO; }

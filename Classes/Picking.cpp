@@ -52,7 +52,7 @@ PickingTexture::PixelInfo PickingTexture::ReadPixel(unsigned int x, unsigned int
 RenderItem::RenderItem(const char* str)
 {
     char name[20];
-    m_Model_ = new Model(str); 
+	m_Model = std::make_unique<Model>(str);
     count++;
     sprintf_s(name, "object_%d", count);
     _name = std::string(name);
@@ -61,13 +61,13 @@ RenderItem::RenderItem(const char* str)
 RenderItem::RenderItem(const RenderItem* rhs)
 {
     this->_name = std::string(rhs->_name.c_str()).append("(copy)");
-    if (rhs->m_Model_ != NULL)
+    if (rhs->m_Model)
     {
-        if (!rhs->m_Model_->getPath().empty())
-            this->m_Model_ = new Model(rhs->m_Model_->getPath().c_str());
-        else 
+        if (!rhs->m_Model->getPath().empty())
+            this->m_Model = std::make_unique<Model>(rhs->m_Model->getPath().c_str());
+        else
         {
-            this->m_Model_ = new Model(*(rhs->m_Model_));
+            this->m_Model = std::make_unique<Model>(*(rhs->m_Model));
         }
     }
     this->_is_shader_loaded = false;
@@ -81,8 +81,7 @@ RenderItem::RenderItem(const RenderItem* rhs)
 
     for (auto&& child : rhs->children)
     {
-        auto copy = new RenderItem(child.get());
-        this->children.push_back(std::make_unique<RenderItem>(copy));
+        this->children.push_back(std::make_unique<RenderItem>(child.get()));
         this->children.back()->parent = this;
     }
 }
@@ -99,16 +98,14 @@ RenderItem::~RenderItem()
 {
     this->children.clear();
     count--;
-    delete this->m_Model_;
-    this->m_Model_ = nullptr;
 }
 
 void RenderItem::Draw() {
-    if (this->m_Model_) 
+    if (this->m_Model) 
         if (_is_shader_loaded) 
-            this->m_Model_->Draw();
+            this->m_Model->Draw();
         else 
-            this->m_Model_->Draw_DefaultEffects();
+            this->m_Model->Draw_DefaultEffects();
     else
          return;
 }

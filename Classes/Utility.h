@@ -439,8 +439,8 @@ inline void rotationY(const float angle, float* m16)
 	m16[15] = 1.0f;
 }
 
-size_t cubeVAO = 0;
-size_t cubeVBO;
+GLuint cubeVAO = 0;
+GLuint cubeVBO;
 void renderCube()
 {
 	// initialize (if necessary)

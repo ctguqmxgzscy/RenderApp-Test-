@@ -23,7 +23,7 @@ Mesh::Mesh(std::vector<Vertex> vertices, std::vector<unsigned int> indices, std:
 }
 
 
-Mesh Mesh::operator=(Mesh&& rhs) noexcept
+Mesh& Mesh::operator=(Mesh&& rhs) noexcept
 {
 	//ALWAYS check for self-assignment.
 	if (this != &rhs)
@@ -50,6 +50,7 @@ Mesh Mesh::operator=(Mesh&& rhs) noexcept
 		this->indices = std::move(rhs.indices);
 
 	}
+	return *this;
 }
 
 Mesh::~Mesh()

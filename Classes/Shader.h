@@ -112,19 +112,19 @@ public:
 
 class Shader {
 public:
-	unsigned int ID;
+	unsigned int ID = 0;
 	std::string vertexCode, fragmentCode;
 	std::string vertexName, fragmentName;
 	Shader(const char* vertexPath, const char* fragment);
-	Shader(){}
-	Shader(const Shader& rhs);
+	Shader() = default;
+	Shader(const Shader& rhs) = delete;
 	Shader(Shader&& rhs) noexcept;
 	~Shader();
 public:
 	void Init();
 	void ReCompile();
-	Shader operator=(const Shader& rhs) noexcept;
-	Shader operator=(Shader&& rhs) noexcept;
+	Shader& operator=(const Shader& rhs) = delete;
+	Shader& operator=(Shader&& rhs) noexcept;
 public:
 	void use();
 	void setBool(const std::string& name, bool value) const;
@@ -202,6 +202,5 @@ struct ShaderManager
 
 		cur_effect_shader = &inversion_shader;
 
-		custom_shader = {};
 	}
 };

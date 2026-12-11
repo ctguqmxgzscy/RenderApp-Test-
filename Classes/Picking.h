@@ -8,6 +8,7 @@
 #include"../glm/gtc/matrix_transform.hpp"
 #include"../glm/gtc/quaternion.hpp"
 #include "../glm/gtx/quaternion.hpp"	
+#include <memory>
 
 class Transform {
 
@@ -112,7 +113,7 @@ public:
 class RenderItem{
 
 private:
-	Model* m_Model_;
+	std::unique_ptr<Model> m_Model;
     std::string _name;
 private:
     bool _is_shader_loaded = false;
@@ -127,7 +128,7 @@ public:
 public:
     //绘制函数，可以使用EnablePicking()和DisablePicking()来控制是绘制到自定义的帧缓存还是系统帧缓存的颜色缓存中
     void Draw(); 
-	bool hasRenderData() { if (this->m_Model_) return true; return false; }
+	bool hasRenderData() { if (this->m_Model) return true; return false; }
 public:
 	//Scene Graph
 	std::list<std::unique_ptr<RenderItem>> children;
@@ -172,9 +173,9 @@ public:
 	}
 
 public:
-	Model& getModel() { return *m_Model_; }
-	void setModel(Model* model) { this->m_Model_ = model; }
-	void setModel(Mesh&& mesh) { if (this->m_Model_==NULL) this->m_Model_ = new Model(std::move(mesh)); }
+	Model& getModel() { return *m_Model; }
+	void setModel(Model* model) { m_Model.reset(model); }
+	void setModel(Mesh&& mesh) { if (this->m_Model==NULL) m_Model = std::make_unique<Model>(std::move(mesh)); }
     std::string getName() { return _name; }
     void setName(std::string name) {this->_name = name;}
     bool isDisabled() { return this->_is_diabled; }

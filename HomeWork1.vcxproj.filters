@@ -111,6 +111,12 @@
     <ClCompile Include="imgui\TextEditor.cpp">
       <Filter>头文件\imgui</Filter>
     </ClCompile>
+    <ClCompile Include="Classes\PostProcessPass.cpp">
+      <Filter>源文件</Filter>
+    </ClCompile>
+    <ClCompile Include="Classes\PickingPass.cpp">
+      <Filter>源文件</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Classes\Shader.h">
@@ -187,6 +193,12 @@
     </ClInclude>
     <ClInclude Include="Classes\stb_image_resize.h">
       <Filter>头文件\stb_image</Filter>
+    </ClInclude>
+    <ClInclude Include="Classes\PostProcessPass.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
+    <ClInclude Include="Classes\PickingPass.h">
+      <Filter>头文件</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
